@@ -128,6 +128,16 @@ function syncUiFromState(state) {
   presetSel.value = s.color_preset in presets ? s.color_preset : "custom";
 
   // Sliders & checkboxes
+  const handGesture = s.hand_write_gesture || "index_finger";
+  document.querySelectorAll("#hand-gesture-seg .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.handGesture === handGesture);
+  });
+  document.getElementById("pinch-slider-row").classList.toggle("hidden", handGesture !== "pinch");
+  document.getElementById("hand-gesture-help").innerHTML =
+    handGesture === "index_finger"
+      ? "<strong>Modo 1 dedo:</strong> Solo índice levantado = <strong>escribir</strong> · 2 dedos o puño = mover sin rayar · Palma abierta = borrar."
+      : "<strong>Modo pinza:</strong> Índice = mover · Pinza (pulgar+índice) = dibujar/clic · 2 dedos = láser / clic derecho · Palma abierta = borrar.";
+
   document.getElementById("rng-pinch").value = s.pinch_threshold;
   document.getElementById("val-pinch").textContent = Number(s.pinch_threshold).toFixed(2);
   document.getElementById("chk-palm-erase").checked = Boolean(s.open_palm_erases);
@@ -260,6 +270,10 @@ document.getElementById("chk-optical-input").addEventListener("change", (e) => {
 
 document.querySelectorAll("#tracking-mode-seg .seg-btn").forEach((btn) => {
   btn.addEventListener("click", () => patchSettings({ tracking_mode: btn.dataset.trackMode }));
+});
+
+document.querySelectorAll("#hand-gesture-seg .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => patchSettings({ hand_write_gesture: btn.dataset.handGesture }));
 });
 
 document.getElementById("rng-pinch").addEventListener("input", (e) => {

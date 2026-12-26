@@ -237,10 +237,15 @@
 
         <!-- Hand settings -->
         <div id="hand-settings-box" class="sub-box">
-          <p class="helper-note">
-            <strong>Gestos:</strong> Índice = mover · Pinza (pulgar+índice) = dibujar/clic · Dos dedos = láser / clic derecho · Palma abierta = borrador.
+          <label class="field-label">Gesto para escribir</label>
+          <div class="segmented" id="hand-gesture-seg">
+            <button class="seg-btn active" data-hand-gesture="index_finger" type="button">Dedo índice (1 dedo)</button>
+            <button class="seg-btn" data-hand-gesture="pinch" type="button">Pinza (pulgar+índice)</button>
+          </div>
+          <p id="hand-gesture-help" class="helper-note">
+            <strong>Modo 1 dedo:</strong> Solo índice = escribir · 2 dedos o puño = mover sin rayar · Palma abierta = borrar.
           </p>
-          <label class="slider-row">
+          <label class="slider-row" id="pinch-slider-row">
             <span>Umbral de pinza <strong id="val-pinch" class="mono-tag">0.34</strong></span>
             <input type="range" id="rng-pinch" min="0.16" max="0.60" step="0.02" value="0.34" />
           </label>

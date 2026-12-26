@@ -310,6 +310,7 @@ class BoardEngine:
             return self.hand_tracker.process(
                 frame,
                 timestamp_ms=timestamp_ms,
+                write_gesture=settings.hand_write_gesture,
                 pinch_threshold=settings.pinch_threshold,
                 pinch_hysteresis=settings.pinch_release_hysteresis,
                 open_palm_erases=settings.open_palm_erases,
@@ -329,6 +330,7 @@ class BoardEngine:
         return self.hand_tracker.process(
             frame,
             timestamp_ms=timestamp_ms,
+            write_gesture=settings.hand_write_gesture,
             pinch_threshold=settings.pinch_threshold,
             pinch_hysteresis=settings.pinch_release_hysteresis,
             open_palm_erases=settings.open_palm_erases,

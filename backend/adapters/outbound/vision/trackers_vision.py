@@ -77,14 +77,18 @@ class MediaPipeHandTrackerAdapter:
         return math.hypot(a.x - b.x, a.y - b.y)
 
     @classmethod
-    def _finger_extended(cls, lm, tip_idx: int, pip_idx: int) -> bool:
+    def _finger_extended(cls, lm, tip_idx: int, pip_idx: int, mcp_idx: int) -> bool:
         wrist = lm[0]
-        return cls._dist(lm[tip_idx], wrist) > cls._dist(lm[pip_idx], wrist) * 1.12
+        tip_d = cls._dist(lm[tip_idx], wrist)
+        pip_d = cls._dist(lm[pip_idx], wrist)
+        mcp_d = cls._dist(lm[mcp_idx], wrist)
+        return tip_d > pip_d * 1.15 and tip_d > mcp_d * 1.25
 
     def process(
         self,
         frame: np.ndarray,
         timestamp_ms: int,
+        write_gesture: str = "index_finger",
         pinch_threshold: float = 0.34,
         pinch_hysteresis: float = 0.07,
         open_palm_erases: bool = True,
@@ -114,38 +118,59 @@ class MediaPipeHandTrackerAdapter:
         palm_size = max(self._dist(wrist, middle_mcp), 1e-4)
         pinch_ratio = self._dist(thumb_tip, index_tip) / palm_size
 
-        if self._pinching:
-            if pinch_ratio > (pinch_threshold + pinch_hysteresis):
-                self._pinching = False
-        else:
-            if pinch_ratio < pinch_threshold:
-                self._pinching = True
+        index_up = self._finger_extended(lm, 8, 6, 5)
+        middle_up = self._finger_extended(lm, 12, 10, 9)
+        ring_up = self._finger_extended(lm, 16, 14, 13)
+        pinky_up = self._finger_extended(lm, 20, 18, 17)
 
-        index_up = self._finger_extended(lm, 8, 6)
-        middle_up = self._finger_extended(lm, 12, 10)
-        ring_up = self._finger_extended(lm, 16, 14)
-        pinky_up = self._finger_extended(lm, 20, 18)
-
-        if self._pinching:
-            px = (thumb_tip.x + index_tip.x) * 0.5
-            py = (thumb_tip.y + index_tip.y) * 0.5
-            gesture: Literal["none", "hover", "draw", "erase", "secondary"] = "draw"
-            active = True
-        elif open_palm_erases and index_up and middle_up and ring_up and pinky_up:
-            px = (wrist.x + middle_mcp.x) * 0.5
-            py = (wrist.y + middle_mcp.y) * 0.5
-            gesture = "erase"
-            active = True
-        elif index_up and middle_up and not ring_up and not pinky_up:
-            px = index_tip.x
-            py = index_tip.y
-            gesture = "secondary"
-            active = False
+        gesture: Literal["none", "hover", "draw", "erase", "secondary"]
+        if write_gesture == "index_finger":
+            # Natural handwriting mode: 1 finger (index) = write, 2 fingers = move/hover, open palm = erase, fist = pause
+            self._pinching = False
+            if open_palm_erases and index_up and middle_up and ring_up and pinky_up:
+                px = (wrist.x + middle_mcp.x) * 0.5
+                py = (wrist.y + middle_mcp.y) * 0.5
+                gesture = "erase"
+                active = True
+            elif index_up and not middle_up and not ring_up:
+                px = index_tip.x
+                py = index_tip.y
+                gesture = "draw"
+                active = True
+            else:
+                px = index_tip.x
+                py = index_tip.y
+                gesture = "hover"
+                active = False
         else:
-            px = index_tip.x
-            py = index_tip.y
-            gesture = "hover"
-            active = False
+            # Pinch mode: thumb+index pinch = write, index = hover, 2 fingers = laser/right-click, open palm = erase
+            if self._pinching:
+                if pinch_ratio > (pinch_threshold + pinch_hysteresis):
+                    self._pinching = False
+            else:
+                if pinch_ratio < pinch_threshold:
+                    self._pinching = True
+
+            if self._pinching:
+                px = (thumb_tip.x + index_tip.x) * 0.5
+                py = (thumb_tip.y + index_tip.y) * 0.5
+                gesture = "draw"
+                active = True
+            elif open_palm_erases and index_up and middle_up and ring_up and pinky_up:
+                px = (wrist.x + middle_mcp.x) * 0.5
+                py = (wrist.y + middle_mcp.y) * 0.5
+                gesture = "erase"
+                active = True
+            elif index_up and middle_up and not ring_up and not pinky_up:
+                px = index_tip.x
+                py = index_tip.y
+                gesture = "secondary"
+                active = False
+            else:
+                px = index_tip.x
+                py = index_tip.y
+                gesture = "hover"
+                active = False
 
         confidence = 0.9
         if result.handedness and result.handedness[0]:

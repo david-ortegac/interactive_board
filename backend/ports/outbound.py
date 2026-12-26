@@ -78,6 +78,7 @@ class HandTrackerPort(Protocol):
         self,
         frame: Any,
         timestamp_ms: int,
+        write_gesture: str = "index_finger",
         pinch_threshold: float = 0.34,
         pinch_hysteresis: float = 0.07,
         open_palm_erases: bool = True,

@@ -66,9 +66,10 @@ class BoardSettings(BaseModel):
     app_mode: Literal["whiteboard", "os_mouse"] = "whiteboard"
     tracking_mode: Literal["hand", "color", "hybrid"] = "color"
 
+    hand_write_gesture: Literal["index_finger", "pinch"] = "index_finger"
     pinch_threshold: float = Field(default=0.34, ge=0.12, le=0.75)
     pinch_release_hysteresis: float = Field(default=0.07, ge=0.01, le=0.25)
-    hand_min_confidence: float = Field(default=0.5, ge=0.1, le=0.95)
+    hand_min_confidence: float = Field(default=0.45, ge=0.1, le=0.95)
     open_palm_erases: bool = True
 
     color_preset: str = "neon_green"
