@@ -1,0 +1,1 @@
+"""JSON filesystem persistence adapters."""

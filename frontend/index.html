@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tablero Interactivo — Videobeam + Webcam</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141821'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2310b981' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%233b82f6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Full-viewport Layered Whiteboard Stage -->
+  <main id="board-stage" class="board-stage" aria-label="Área de pizarra interactiva">
+    <canvas id="bg-canvas" class="stage-canvas"></canvas>
+    <canvas id="draw-canvas" class="stage-canvas"></canvas>
+    <canvas id="overlay-canvas" class="stage-canvas"></canvas>
+  </main>
+
+  <!-- Top-Left Minimal Mode Banner (only shown in OS Mouse Mode) -->
+  <div id="os-mouse-banner" class="os-mouse-banner hidden" role="status">
+    <span class="pulse-dot"></span>
+    <span>Control de mouse del sistema ACTIVO</span>
+    <button id="btn-stop-os-mouse" class="pill-btn danger-btn" type="button">Detener (Esc)</button>
+  </div>
+
+  <!-- Top-Right Compact Telemetry & Quick Actions Pill -->
+  <header class="top-hud" aria-label="Estado y acciones rápidas">
+    <div class="status-chip" id="status-chip" title="Estado de seguimiento óptico">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-label">Conectando…</span>
+      <span class="mono-tag" id="fps-badge">-- FPS</span>
+    </div>
+
+    <button id="btn-calibrate" class="hud-btn accent-outline" type="button" title="Calibración automática ArUco (C)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M9 12h6M12 9v6"/></svg>
+      <span>Calibrar</span>
+    </button>
+
+    <button id="btn-fullscreen" class="hud-btn icon-only" type="button" title="Pantalla completa para videobeam (F)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    </button>
+
+    <button id="btn-toggle-drawer" class="hud-btn primary-btn" type="button" title="Abrir panel de cámara, modos y calibración">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6V4m0 16v-2m6-6h2M4 12h2m11.3-5.3 1.4-1.4M5.3 18.7l1.4-1.4m0-10.6L5.3 5.3m13.4 13.4-1.4-1.4"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Control</span>
+    </button>
+  </header>
+
+  <!-- Bottom-Left Slide / Page Deck Controls -->
+  <nav class="slide-dock" aria-label="Páginas de la pizarra">
+    <button id="btn-prev-page" class="dock-btn icon-only" type="button" title="Página anterior">
+      <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <span id="page-indicator" class="page-indicator mono-tag">1 / 1</span>
+    <button id="btn-next-page" class="dock-btn icon-only" type="button" title="Página siguiente">
+      <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+    <div class="dock-divider"></div>
+    <button id="btn-add-page" class="dock-btn icon-only" type="button" title="Nueva página">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="btn-del-page" class="dock-btn icon-only" type="button" title="Eliminar página actual">
+      <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg>
+    </button>
+  </nav>
+
+  <!-- Bottom-Center Floating Whiteboard Toolbar -->
+  <section class="toolbar-dock" id="toolbar-dock" aria-label="Herramientas de pizarra">
+    <div class="tool-group" role="radiogroup" aria-label="Herramienta activa">
+      <button class="tool-btn active" data-tool="pen" type="button" title="Lápiz (1)">
+        <svg viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="highlighter" type="button" title="Resaltador (2)">
+        <svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="eraser" type="button" title="Borrador (3)">
+        <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 21Z"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="line" type="button" title="Línea recta (4)">
+        <svg viewBox="0 0 24 24"><path d="M5 19 19 5"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="arrow" type="button" title="Flecha (5)">
+        <svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="rect" type="button" title="Rectángulo (6)">
+        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="ellipse" type="button" title="Círculo / Elipse (7)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="laser" type="button" title="Puntero láser temporal (8)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- High-visibility projector color swatches -->
+    <div class="swatch-group" id="swatch-group" aria-label="Colores">
+      <button class="swatch active" data-color="#111827" style="--swatch:#111827" type="button" title="Negro tinta"></button>
+      <button class="swatch" data-color="#2563EB" style="--swatch:#2563EB" type="button" title="Azul cobalto"></button>
+      <button class="swatch" data-color="#E11D48" style="--swatch:#E11D48" type="button" title="Rojo carmesí"></button>
+      <button class="swatch" data-color="#059669" style="--swatch:#059669" type="button" title="Verde esmeralda"></button>
+      <button class="swatch" data-color="#D97706" style="--swatch:#D97706" type="button" title="Ámbar"></button>
+      <button class="swatch" data-color="#FFFFFF" style="--swatch:#FFFFFF" type="button" title="Blanco (ideal para fondo oscuro)"></button>
+      <label class="swatch-picker" title="Color personalizado">
+        <input type="color" id="custom-color" value="#2563EB" />
+        <span>+</span>
+      </label>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- Stroke width -->
+    <div class="size-control" title="Grosor del trazo">
+      <input type="range" id="stroke-size" min="2" max="28" value="5" />
+      <span id="stroke-size-val" class="mono-tag">5px</span>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- History, Background, Import & Export -->
+    <div class="tool-group">
+      <button id="btn-undo" class="dock-btn icon-only" type="button" title="Deshacer (Ctrl+Z)">
+        <svg viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      </button>
+      <button id="btn-redo" class="dock-btn icon-only" type="button" title="Rehacer (Ctrl+Y)">
+        <svg viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+      </button>
+      <button id="btn-clear" class="dock-btn icon-only" type="button" title="Limpiar página actual">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/></svg>
+      </button>
+      <button id="btn-bg-cycle" class="dock-btn icon-only" type="button" title="Cambiar fondo (Blanco / Oscuro / Cuadrícula / Rayado / Puntos)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+      </button>
+      <label class="dock-btn icon-only" title="Importar imagen o PDF de fondo">
+        <input type="file" id="file-import" accept="image/*,application/pdf" hidden />
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </label>
+      <button id="btn-export-png" class="dock-btn icon-only" type="button" title="Guardar página como PNG">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- Right Collapsible Control Drawer -->
+  <aside id="control-drawer" class="control-drawer" aria-label="Panel de configuración y visión">
+    <div class="drawer-header">
+      <div>
+        <h2>Panel Óptico</h2>
+        <p class="drawer-sub">Cámara, calibración y control</p>
+      </div>
+      <button id="btn-close-drawer" class="dock-btn icon-only" type="button" title="Cerrar panel">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- 1. Live Camera Preview + Interactive Manual Corners / Color Eyedropper -->
+      <section class="panel-card">
+        <div class="card-head">
+          <h3>Vista de Cámara</h3>
+          <div class="inline-actions">
+            <button id="btn-eyedropper" class="mini-btn" type="button" title="Haz clic sobre tu marcador de color en el video">
+              Cuentagotas
+            </button>
+            <button id="btn-manual-corners" class="mini-btn" type="button" title="Arrastra las 4 esquinas manualmente">
+              4 Esquinas
+            </button>
+          </div>
+        </div>
+
+        <div class="camera-stage" id="camera-stage">
+          <img id="camera-preview" alt="Vista previa de cámara" src="/api/camera/stream" />
+          <svg id="manual-quad-svg" class="manual-quad-svg hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polygon id="manual-quad-poly" points="10,10 90,10 90,90 10,90" />
+          </svg>
+          <div id="manual-handles" class="manual-handles hidden">
+            <button class="corner-handle" data-corner="0" type="button" title="Superior izquierda">TL</button>
+            <button class="corner-handle" data-corner="1" type="button" title="Superior derecha">TR</button>
+            <button class="corner-handle" data-corner="2" type="button" title="Inferior derecha">BR</button>
+            <button class="corner-handle" data-corner="3" type="button" title="Inferior izquierda">BL</button>
+          </div>
+          <div id="camera-overlay-hint" class="camera-overlay-hint hidden"></div>
+        </div>
+
+        <div class="row-between mt-8">
+          <span id="cal-status-text" class="muted-text">Sin calibrar</span>
+          <div class="inline-actions">
+            <button id="btn-start-aruco" class="mini-btn primary" type="button">Auto ArUco</button>
+            <button id="btn-reset-cal" class="mini-btn" type="button">Reiniciar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Operating Mode (Whiteboard vs OS Mouse) -->
+      <section class="panel-card">
+        <div class="card-head">
+          <h3>Modo de Operación</h3>
+        </div>
+        <div class="segmented" id="app-mode-seg">
+          <button class="seg-btn active" data-app-mode="whiteboard" type="button">Pizarra Digital</button>
+          <button class="seg-btn" data-app-mode="os_mouse" type="button">Mouse del Sistema</button>
+        </div>
+
+        <div id="os-mouse-controls" class="sub-box hidden">
+          <label class="toggle-row">
+            <span>Activar control real del cursor</span>
+            <input type="checkbox" id="chk-os-mouse-enabled" />
+          </label>
+          <label class="field-label" for="select-monitor">Monitor del videobeam</label>
+          <div class="row-gap">
+            <select id="select-monitor" class="input-field"></select>
+            <button id="btn-refresh-monitors" class="mini-btn" type="button">Actualizar</button>
+          </div>
+          <p id="os-mouse-hint" class="helper-note"></p>
+        </div>
+
+        <label class="toggle-row mt-8">
+          <span>Dibujar con puntero óptico en pizarra</span>
+          <input type="checkbox" id="chk-optical-input" checked />
+        </label>
+      </section>
+
+      <!-- 3. Tracking Mode -->
+      <section class="panel-card">
+        <div class="card-head">
+          <h3>Seguimiento</h3>
+        </div>
+        <div class="segmented" id="tracking-mode-seg">
+          <button class="seg-btn" data-track-mode="hand" type="button">Mano</button>
+          <button class="seg-btn active" data-track-mode="color" type="button">Objeto Color</button>
+          <button class="seg-btn" data-track-mode="hybrid" type="button">Híbrido</button>
+        </div>
+
+        <!-- Hand settings -->
+        <div id="hand-settings-box" class="sub-box">
+          <p class="helper-note">
+            <strong>Gestos:</strong> Índice = mover · Pinza (pulgar+índice) = dibujar/clic · Dos dedos = láser / clic derecho · Palma abierta = borrador.
+          </p>
+          <label class="slider-row">
+            <span>Umbral de pinza <strong id="val-pinch" class="mono-tag">0.34</strong></span>
+            <input type="range" id="rng-pinch" min="0.16" max="0.60" step="0.02" value="0.34" />
+          </label>
+          <label class="toggle-row">
+            <span>Palma abierta borra</span>
+            <input type="checkbox" id="chk-palm-erase" checked />
+          </label>
+        </div>
+
+        <!-- Color marker settings -->
+        <div id="color-settings-box" class="sub-box">
+          <label class="field-label" for="select-color-preset">Color a rastrear</label>
+          <select id="select-color-preset" class="input-field"></select>
+          <label class="slider-row mt-8">
+            <span>Área mínima <strong id="val-min-area" class="mono-tag">120 px</strong></span>
+            <input type="range" id="rng-min-area" min="30" max="2500" step="10" value="120" />
+          </label>
+          <label class="toggle-row">
+            <span>Dibujar automáticamente al detectar color</span>
+            <input type="checkbox" id="chk-color-autodraw" checked />
+          </label>
+        </div>
+      </section>
+
+      <!-- 4. Camera Source & Demo Controls -->
+      <section class="panel-card">
+        <div class="card-head">
+          <h3>Fuente de Cámara</h3>
+        </div>
+        <div class="segmented" id="camera-type-seg">
+          <button class="seg-btn active" data-cam-type="demo" type="button">Demo</button>
+          <button class="seg-btn" data-cam-type="usb" type="button">Webcam USB</button>
+          <button class="seg-btn" data-cam-type="ip" type="button">Celular / IP</button>
+        </div>
+
+        <!-- Demo controls -->
+        <div id="cam-demo-box" class="sub-box">
+          <p class="helper-note">Simula un videobeam con perspectiva inclinada y un marcador verde neón para probar ArUco y dibujo sin hardware.</p>
+          <label class="toggle-row">
+            <span>Animar marcador automático (figura 8)</span>
+            <input type="checkbox" id="chk-demo-animate" />
+          </label>
+          <div id="demo-pad" class="demo-pad" title="Arrastra aquí para mover y dibujar con el marcador virtual">
+            <span>Arrastra aquí para simular el marcador</span>
+          </div>
+        </div>
+
+        <!-- USB controls -->
+        <div id="cam-usb-box" class="sub-box hidden">
+          <div class="row-gap">
+            <select id="select-usb-camera" class="input-field">
+              <option value="0">Cámara #0</option>
+              <option value="1">Cámara #1</option>
+              <option value="2">Cámara #2</option>
+            </select>
+            <button id="btn-scan-cameras" class="mini-btn" type="button">Detectar</button>
+          </div>
+        </div>
+
+        <!-- IP / Phone camera controls -->
+        <div id="cam-ip-box" class="sub-box hidden">
+          <label class="field-label" for="input-ip-url">URL HTTP MJPEG o RTSP</label>
+          <div class="row-gap">
+            <input type="text" id="input-ip-url" class="input-field" placeholder="http://192.168.1.50:8080/video" />
+            <button id="btn-connect-ip" class="mini-btn primary" type="button">Conectar</button>
+          </div>
+          <p class="helper-note">Compatible con IP Webcam (Android), DroidCam y cámaras RTSP.</p>
+        </div>
+
+        <div class="row-between mt-8">
+          <label class="inline-check"><input type="checkbox" id="chk-flip-h" /> Espejo H</label>
+          <label class="inline-check"><input type="checkbox" id="chk-flip-v" /> Espejo V</label>
+        </div>
+      </section>
+
+      <!-- 5. Smoothing (One Euro Filter) -->
+      <section class="panel-card">
+        <div class="card-head">
+          <h3>Estabilización (Filtro 1€)</h3>
+        </div>
+        <label class="slider-row">
+          <span>Suavizado base <strong id="val-cutoff" class="mono-tag">1.4</strong></span>
+          <input type="range" id="rng-cutoff" min="0.3" max="5.0" step="0.1" value="1.4" />
+        </label>
+        <label class="slider-row">
+          <span>Respuesta rápida <strong id="val-beta" class="mono-tag">0.08</strong></span>
+          <input type="range" id="rng-beta" min="0.0" max="0.5" step="0.01" value="0.08" />
+        </label>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Full-Screen Optical ArUco Calibration Projection Stage -->
+  <div id="aruco-stage" class="aruco-stage hidden" role="dialog" aria-modal="true" aria-label="Calibración automática ArUco">
+    <img class="aruco-marker tl" src="/api/calibration/marker/0.png" alt="Marcador ArUco 0" />
+    <img class="aruco-marker tr" src="/api/calibration/marker/1.png" alt="Marcador ArUco 1" />
+    <img class="aruco-marker br" src="/api/calibration/marker/2.png" alt="Marcador ArUco 2" />
+    <img class="aruco-marker bl" src="/api/calibration/marker/3.png" alt="Marcador ArUco 3" />
+
+    <div class="aruco-center-card">
+      <div class="aruco-eyebrow">CALIBRACIÓN ÓPTICA AUTOMÁTICA</div>
+      <h2>Apunta la cámara a los 4 marcadores</h2>
+      <p>Pon el navegador en <strong>pantalla completa (F11)</strong> sobre el videobeam y asegúrate de que la webcam vea las 4 esquinas sin obstrucciones.</p>
+
+      <div class="aruco-badges">
+        <span class="aruco-badge" data-id="0">ID 0 · Sup-Izq</span>
+        <span class="aruco-badge" data-id="1">ID 1 · Sup-Der</span>
+        <span class="aruco-badge" data-id="2">ID 2 · Inf-Der</span>
+        <span class="aruco-badge" data-id="3">ID 3 · Inf-Izq</span>
+      </div>
+
+      <div class="aruco-progress-bar">
+        <div id="aruco-progress-fill" class="aruco-progress-fill"></div>
+      </div>
+
+      <div class="aruco-actions">
+        <button id="btn-aruco-fullscreen" class="hud-btn primary-btn" type="button">Pantalla completa</button>
+        <button id="btn-aruco-manual" class="hud-btn" type="button">Ajustar manualmente</button>
+        <button id="btn-aruco-cancel" class="hud-btn" type="button">Cancelar (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
